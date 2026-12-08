@@ -10,18 +10,18 @@ permissions:
 
 jobs:
   release:
-    # Unset by default; enable only after Quay credentials and repositories are configured.
-    if: vars.QUAY_RELEASE_ENABLED == 'true'
+    # Unset by default; enable only after Docker Hub credentials and repositories are configured.
+    if: vars.DOCKERHUB_RELEASE_ENABLED == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dcarbone/install-jq-action@v2
-      - name: Login to Quay.io
+      - name: Login to Docker Hub
         uses: docker/login-action@v3
         with:
-          registry: quay.io
-          username: ${{ secrets.QUAY_USERNAME }}
-          password: ${{ secrets.QUAY_SECRET_KEY }}
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Get operator version
         id: app_version
@@ -31,17 +31,17 @@ jobs:
         env:
           TAG: ${{ steps.app_version.outputs.TAG }}
         run: |
-          docker build . -f Containerfile --target ipfs-operator --tag "quay.io/gevulot/ipfs-operator:$TAG" --tag quay.io/gevulot/ipfs-operator:latest
-          docker build . -f Containerfile --target bootstrap-web --tag "quay.io/gevulot/bootstrap-web:$TAG" --tag quay.io/gevulot/bootstrap-web:latest
+          docker build . -f Containerfile --target ipfs-operator --tag "docker.io/wonko/ipfs-operator:$TAG" --tag docker.io/wonko/ipfs-operator:latest
+          docker build . -f Containerfile --target bootstrap-web --tag "docker.io/wonko/bootstrap-web:$TAG" --tag docker.io/wonko/bootstrap-web:latest
 
       - name: Push container images
         env:
           TAG: ${{ steps.app_version.outputs.TAG }}
         run: |
-          docker push "quay.io/gevulot/ipfs-operator:$TAG"
-          docker push quay.io/gevulot/ipfs-operator:latest
-          docker push "quay.io/gevulot/bootstrap-web:$TAG"
-          docker push quay.io/gevulot/bootstrap-web:latest
+          docker push "docker.io/wonko/ipfs-operator:$TAG"
+          docker push docker.io/wonko/ipfs-operator:latest
+          docker push "docker.io/wonko/bootstrap-web:$TAG"
+          docker push docker.io/wonko/bootstrap-web:latest
 
       - name: Create tag
         uses: actions/github-script@v7

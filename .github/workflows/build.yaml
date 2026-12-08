@@ -22,5 +22,5 @@ jobs:
         env:
           TAG: ${{ steps.app_version.outputs.TAG }}
         run: |
-          docker build . -f Containerfile --target ipfs-operator --tag "quay.io/gevulot/ipfs-operator:$TAG"
-          docker build . -f Containerfile --target bootstrap-web --tag "quay.io/gevulot/bootstrap-web:$TAG"
+          docker build . -f Containerfile --target ipfs-operator --tag "docker.io/wonko/ipfs-operator:$TAG"
+          docker build . -f Containerfile --target bootstrap-web --tag "docker.io/wonko/bootstrap-web:$TAG"

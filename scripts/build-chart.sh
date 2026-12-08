@@ -7,7 +7,7 @@ if [ $# -ne 1 ]; then
     exit 1
 fi
 
-cargo run --bin crdgen 2> /dev/null > charts/ipfs-operator/templates/ipfsnodes.gevulot.com.yaml
+cargo run --bin crdgen 2> /dev/null > charts/ipfs-operator/templates/ipfsnodes.4amlunch.net.yaml
 mkdir -p chart_data
 trap 'rm -rf chart_data' EXIT
 podman run --rm -v ./chart_data:/data/ipfs docker.io/ipfs/kubo:latest init --profile server

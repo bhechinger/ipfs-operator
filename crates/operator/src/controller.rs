@@ -18,7 +18,7 @@ use std::sync::Arc;
 use tokio::{sync::RwLock, time::Duration};
 use tracing::*;
 
-pub static IPFSNODE_FINALIZER: &str = "ipfsnodes.gevulot.com/finalizer";
+pub static IPFSNODE_FINALIZER: &str = "ipfsnodes.4amlunch.net/finalizer";
 
 #[instrument(skip(ctx, ipfsnode), fields(trace_id))]
 async fn reconcile(ipfsnode: Arc<IpfsNode>, ctx: Arc<Context>) -> Result<Action> {
