@@ -1,5 +1,5 @@
 # Example of Echo deployment. The operator will receive this specification and will create a deployment of two "echo" pods.
-apiVersion: gevulot.com/v1
+apiVersion: 4amlunch.net/v1
 kind: IpfsNode
 metadata:
   name: bootstrap

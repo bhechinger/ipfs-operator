@@ -1,4 +1,4 @@
-apiVersion: gevulot.com/v1
+apiVersion: 4amlunch.net/v1
 kind: IpfsNode
 metadata:
   name: testnet-storage

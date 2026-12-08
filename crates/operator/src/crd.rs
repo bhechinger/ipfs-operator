@@ -9,7 +9,7 @@ use tokio::sync::RwLock;
 ///
 #[derive(CustomResource, Serialize, Deserialize, Debug, PartialEq, Clone, JsonSchema)]
 #[kube(
-    group = "gevulot.com",
+    group = "4amlunch.net",
     version = "v1",
     kind = "IpfsNode",
     plural = "ipfsnodes",

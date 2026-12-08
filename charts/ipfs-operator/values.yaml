@@ -1,9 +1,9 @@
 images:
   controller:
-    repository: quay.io/gevulot/ipfs-operator
+    repository: docker.io/wonko/ipfs-operator
     pullPolicy: IfNotPresent
   web:
-    repository: quay.io/gevulot/bootstrap-web
+    repository: docker.io/wonko/bootstrap-web
     tag: v0.3.0
     pullPolicy: IfNotPresent
 
