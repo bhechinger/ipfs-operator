@@ -4,7 +4,7 @@ images:
     pullPolicy: IfNotPresent
   web:
     repository: docker.io/wonko/bootstrap-web
-    tag: v0.3.0
+    tag: "" # Defaults to the chart appVersion.
     pullPolicy: IfNotPresent
 
 imagePullSecrets: []

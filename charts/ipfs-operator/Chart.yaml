@@ -1,6 +1,6 @@
 apiVersion: v2
-name: ipfs-operator
+name: ipfs-operator-chart
 description: ipfs operator
 type: application
-version: 0.0.7
-appVersion: v0.3.0
+version: 0.5.1
+appVersion: "0.5.1"

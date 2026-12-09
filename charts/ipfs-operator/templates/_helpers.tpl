@@ -1,9 +1,9 @@
 {{- define "controller.name" -}}
-{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
+{{- default "ipfs-operator" .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{- define "controller.fullname" -}}
-{{- $name := default .Chart.Name .Values.nameOverride }}
+{{- $name := default "ipfs-operator" .Values.nameOverride }}
 {{- $name | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
@@ -30,18 +30,18 @@ app: {{ include "controller.name" . }}
 {{- end }}
 
 {{- define "web.name" -}}
-{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}-web
+{{- default "ipfs-operator" .Values.nameOverride | trunc 63 | trimSuffix "-" }}-web
 {{- end }}
 
 {{- define "web.fullname" -}}
-{{- $name := default .Chart.Name .Values.nameOverride }}
+{{- $name := default "ipfs-operator" .Values.nameOverride }}
 {{- $name | trunc 63 | trimSuffix "-" }}-web
 {{- end }}
 
 {{- define "web.labels" -}}
 {{- include "web.selectorLabels" . }}
 app.kubernetes.io/name: {{ include "web.name" . }}
-app.kubernetes.io/version: {{ .Values.images.web.tag | quote }}
+app.kubernetes.io/version: {{ include "web.tag" . | quote }}
 {{- end }}
 
 {{- define "web.selectorLabels" -}}
@@ -53,5 +53,5 @@ app: {{ include "web.name" . }}
 {{- end }}
 
 {{- define "web.tag" -}}
-{{- .Values.images.web.tag }}
+{{- .Values.images.web.tag | default .Chart.AppVersion }}
 {{- end }}
