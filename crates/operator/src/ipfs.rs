@@ -10,8 +10,6 @@ use tracing::{info, instrument};
 
 use crate::identity::Identities;
 
-const OPERATOR_NAMESPACE: &str = "ipfs-system";
-
 #[instrument(skip(client, identities))]
 pub async fn generate_config(
     client: Client,
@@ -21,7 +19,12 @@ pub async fn generate_config(
     bootstrap_list: Vec<String>,
     labels: BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, String>, Error> {
-    let conf = get_data(client, "default-ipfs-config", OPERATOR_NAMESPACE).await?;
+    let conf = get_data(
+        client.clone(),
+        "default-ipfs-config",
+        client.default_namespace(),
+    )
+    .await?;
 
     if !conf.contains_key("config") {
         return Err(Error::ConfigMapError(
@@ -99,7 +102,7 @@ pub async fn copy_default_startup_scripts(
     let scripts = get_data(
         client.clone(),
         "default-startup-scripts",
-        OPERATOR_NAMESPACE,
+        client.default_namespace(),
     )
     .await?;
 
@@ -119,4 +122,72 @@ pub async fn copy_default_startup_scripts(
     .await?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use http::{Request, Response};
+    use kube::client::Body;
+    use serde_json::json;
+    use tower_test::mock;
+
+    #[tokio::test]
+    async fn defaults_use_operator_namespace_and_copies_use_workload_namespace() {
+        let (service, mut handle) = mock::pair::<Request<Body>, Response<Body>>();
+        let client = Client::new(service, "custom-operator");
+        let requests = tokio::spawn(async move {
+            for (method, path, data) in [
+                (
+                    "GET",
+                    "/api/v1/namespaces/custom-operator/configmaps/default-ipfs-config",
+                    json!({"config": "{}"}),
+                ),
+                (
+                    "GET",
+                    "/api/v1/namespaces/custom-operator/configmaps/default-startup-scripts",
+                    json!({"start_ipfs": "start", "entrypoint.sh": "entrypoint"}),
+                ),
+                (
+                    "PATCH",
+                    "/api/v1/namespaces/ipfs/configmaps/bootstrap-startup-scripts",
+                    json!({"start_ipfs": "start", "entrypoint.sh": "entrypoint"}),
+                ),
+            ] {
+                let (request, response) = handle.next_request().await.unwrap();
+                assert_eq!(request.method(), method);
+                assert_eq!(request.uri().path(), path);
+                response.send_response(
+                    Response::builder()
+                        .body(Body::from(
+                            serde_json::to_vec(&json!({
+                                "apiVersion": "v1",
+                                "kind": "ConfigMap",
+                                "metadata": {},
+                                "data": data,
+                            }))
+                            .unwrap(),
+                        ))
+                        .unwrap(),
+                );
+            }
+        });
+
+        generate_config(
+            client.clone(),
+            "bootstrap",
+            Identities {
+                ids: BTreeMap::new(),
+            },
+            BTreeMap::new(),
+            Vec::new(),
+            BTreeMap::new(),
+        )
+        .await
+        .unwrap();
+        copy_default_startup_scripts(client, "bootstrap", "ipfs", BTreeMap::new())
+            .await
+            .unwrap();
+        requests.await.unwrap();
+    }
 }

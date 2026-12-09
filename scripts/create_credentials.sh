@@ -4,7 +4,7 @@ set -euo pipefail
 
 : "${IPFS_OPERATOR_WEB_USERNAME:?Set IPFS_OPERATOR_WEB_USERNAME}"
 
-NAMESPACE="ipfs-system"
+NAMESPACE="${NAMESPACE:-ipfs-operator}"
 SERVICE="ipfs-operator-web"
 CREDENTIALS_FILE=$(mktemp)
 trap 'rm -f -- "$CREDENTIALS_FILE"' EXIT

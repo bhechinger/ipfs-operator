@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-NAMESPACE="ipfs-system"
+NAMESPACE="${NAMESPACE:-ipfs-operator}"
 O="Gevulot Oy"
 CN="bootstrap.zenith.network"
 CA="zenith.network"
@@ -22,6 +22,6 @@ openssl x509 -req -days 365 -CA ${CA}.crt -CAkey ${CA}.key -set_serial 0 \
   -in ${CN}.csr \
   -out ${CN}.crt
 
-kubectl -n ${NAMESPACE} create secret tls ${CN}-cert \
+kubectl -n "$NAMESPACE" create secret tls ${CN}-cert \
   --key=${CN}.key \
   --cert=${CN}.crt
