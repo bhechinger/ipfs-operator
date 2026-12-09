@@ -83,6 +83,15 @@ nix build --no-link .#checks.x86_64-linux.image-ipfs-operator \
 
 ## Deploy supporting services
 
+The operator chart, its shared ConfigMaps, Gateway, and secrets live in
+`ipfs-operator`. Managed IPFS workloads live in `ipfs`; the separate Envoy
+Gateway controller lives in `envoy-gateway-system`.
+
+The setup scripts default to `ipfs-operator`. If you install the chart in another
+namespace, set `NAMESPACE` to that namespace when running them. The controller
+reads shared ConfigMaps from its own Pod namespace; when running outside the
+cluster, it uses the namespace of the active kubeconfig context.
+
 1. IPFS Operator Namespaces
 
 ```
@@ -109,7 +118,7 @@ helm install \
 4. After deploying Envoy get the external IP and update cloudflare
 
 ```
-kubectl -n ipfs-system get gateway/eg -o jsonpath='{.status.addresses[0].value}'
+kubectl -n ipfs-operator get gateway/eg -o jsonpath='{.status.addresses[0].value}'
 ```
 
 3. Create certificate
