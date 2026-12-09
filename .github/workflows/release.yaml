@@ -6,47 +6,112 @@ on:
       - main
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-images-and-chart
+  cancel-in-progress: false
+
+env:
+  COMMIT_SHA: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
 jobs:
   release:
-    # Unset by default; enable only after Docker Hub credentials and repositories are configured.
+    # Unset by default; enable after Docker Hub credentials and repositories are configured.
     if: vars.DOCKERHUB_RELEASE_ENABLED == 'true'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            system: x86_64-linux
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            system: aarch64-linux
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dcarbone/install-jq-action@v2
+      - name: Set credential paths
+        run: echo "REGISTRY_AUTH_FILE=$RUNNER_TEMP/registry-auth.json" >> "$GITHUB_ENV"
+      - uses: cachix/install-nix-action@v32
+      - name: Build and check native images and chart
+        run: |
+          nix build --no-link --print-build-logs \
+            .#oci-ipfs-operator .#oci-bootstrap-web .#helm-chart \
+            .#checks.${{ matrix.system }}.image-ipfs-operator \
+            .#checks.${{ matrix.system }}.image-bootstrap-web \
+            .#checks.${{ matrix.system }}.local-build
       - name: Login to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          registry: docker.io
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: nix develop .#ci --command bash -euo pipefail {0}
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: printf '%s' "$DOCKERHUB_TOKEN" | skopeo login --username "$DOCKERHUB_USERNAME" --password-stdin docker.io
+      - name: Push architecture-specific images
+        run: |
+          nix run .#oci-push-tmp-ipfs-operator-${{ matrix.arch }}
+          nix run .#oci-push-tmp-bootstrap-web-${{ matrix.arch }}
+      - name: Remove registry credentials
+        if: always()
+        run: rm -f "$REGISTRY_AUTH_FILE"
 
-      - name: Get operator version
+  publish:
+    needs: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set credential paths
+        run: |
+          printf '%s\n' \
+            "REGISTRY_AUTH_FILE=$RUNNER_TEMP/registry-auth.json" \
+            "REGCTL_CONFIG=$RUNNER_TEMP/regctl.json" \
+            "HELM_REGISTRY_CONFIG=$RUNNER_TEMP/helm-registry.json" >> "$GITHUB_ENV"
+      - uses: cachix/install-nix-action@v32
+      - name: Build chart and get release version
         id: app_version
-        run: echo "TAG=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "ipfs-operator") | .version')" >> "$GITHUB_OUTPUT"
-
-      - name: Build container images
-        env:
-          TAG: ${{ steps.app_version.outputs.TAG }}
         run: |
-          docker build . -f Containerfile --target ipfs-operator --tag "docker.io/wonko/ipfs-operator:$TAG" --tag docker.io/wonko/ipfs-operator:latest
-          docker build . -f Containerfile --target bootstrap-web --tag "docker.io/wonko/bootstrap-web:$TAG" --tag docker.io/wonko/bootstrap-web:latest
-
-      - name: Push container images
+          nix build --print-build-logs .#helm-chart --out-link chart-result
+          echo "VERSION=$(nix eval --raw .#ipfs-operator.version)" >> "$GITHUB_OUTPUT"
+      - name: Login to Docker Hub
+        shell: nix develop .#ci --command bash -euo pipefail {0}
         env:
-          TAG: ${{ steps.app_version.outputs.TAG }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          docker push "docker.io/wonko/ipfs-operator:$TAG"
-          docker push docker.io/wonko/ipfs-operator:latest
-          docker push "docker.io/wonko/bootstrap-web:$TAG"
-          docker push docker.io/wonko/bootstrap-web:latest
-
+          printf '%s' "$DOCKERHUB_TOKEN" | skopeo login --username "$DOCKERHUB_USERNAME" --password-stdin docker.io
+          printf '%s' "$DOCKERHUB_TOKEN" | regctl registry login docker.io --user "$DOCKERHUB_USERNAME" --pass-stdin
+          printf '%s' "$DOCKERHUB_TOKEN" | helm registry login registry-1.docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
+      - name: Publish multi-architecture images
+        run: |
+          nix run .#oci-merge-ipfs-operator
+          nix run .#oci-merge-bootstrap-web
+      - name: Verify image manifests
+        shell: nix develop .#ci --command bash -euo pipefail {0}
+        env:
+          VERSION: ${{ steps.app_version.outputs.VERSION }}
+        run: |
+          for image in ipfs-operator bootstrap-web; do
+            skopeo inspect --raw "docker://docker.io/wonko/$image:$VERSION" > manifest.json
+            jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64", "linux/arm64"]' manifest.json
+            skopeo inspect --raw "docker://docker.io/wonko/$image:latest" > latest.json
+            cmp manifest.json latest.json
+          done
+      - name: Publish and verify Helm chart
+        shell: nix develop .#ci --command bash -euo pipefail {0}
+        env:
+          VERSION: ${{ steps.app_version.outputs.VERSION }}
+        run: |
+          helm push "chart-result/ipfs-operator-chart-$VERSION.tgz" oci://registry-1.docker.io/wonko
+          mkdir -p "$RUNNER_TEMP/chart-pull"
+          helm pull oci://registry-1.docker.io/wonko/ipfs-operator-chart --version "$VERSION" --destination "$RUNNER_TEMP/chart-pull"
+          python tests/check-chart.py "$RUNNER_TEMP/chart-pull/ipfs-operator-chart-$VERSION.tgz" "$VERSION"
       - name: Create tag
         uses: actions/github-script@v7
         env:
-          VERSION: ${{ steps.app_version.outputs.TAG }}
+          VERSION: ${{ steps.app_version.outputs.VERSION }}
         with:
           script: |
             const ref = `tags/v${process.env.VERSION}`;
@@ -61,3 +126,6 @@ jobs:
                 sha: context.sha
               });
             }
+      - name: Remove registry credentials
+        if: always()
+        run: rm -f "$REGISTRY_AUTH_FILE" "$REGCTL_CONFIG" "$HELM_REGISTRY_CONFIG"

@@ -1,26 +1,33 @@
-name: Build development images
+name: Build development images and chart
 
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            system: x86_64-linux
+          - runner: ubuntu-24.04-arm
+            system: aarch64-linux
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - name: For pull_request get branch name for tag.
-        id: app_version
-        shell: bash
-        env:
-          HEAD_REF: ${{ github.head_ref }}
+      - uses: cachix/install-nix-action@v32
+      - name: Validate workflows and local script
         run: |
-          tag="${HEAD_REF//[^a-zA-Z0-9_.-]/-}"
-          if [[ ! "$tag" =~ ^[a-zA-Z0-9_] ]]; then tag="pr-$tag"; fi
-          echo "TAG=${tag:0:128}" >> "$GITHUB_OUTPUT"
-
-      - name: Build container images
-        env:
-          TAG: ${{ steps.app_version.outputs.TAG }}
+          nix develop .#ci --command actionlint
+          nix develop .#ci --command shellcheck scripts/remote-build.sh
+      - name: Build and check native images and chart
         run: |
-          docker build . -f Containerfile --target ipfs-operator --tag "docker.io/wonko/ipfs-operator:$TAG"
-          docker build . -f Containerfile --target bootstrap-web --tag "docker.io/wonko/bootstrap-web:$TAG"
+          nix build --no-link --print-build-logs \
+            .#oci-ipfs-operator .#oci-bootstrap-web .#helm-chart \
+            .#checks.${{ matrix.system }}.image-ipfs-operator \
+            .#checks.${{ matrix.system }}.image-bootstrap-web \
+            .#checks.${{ matrix.system }}.local-build
