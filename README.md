@@ -59,7 +59,7 @@ Install or upgrade from Docker Hub:
 ```sh
 helm upgrade --install ipfs-operator \
   oci://registry-1.docker.io/wonko/ipfs-operator-chart \
-  --version 0.5.1 --namespace ipfs-operator --create-namespace
+  --version 0.5.2 --namespace ipfs-operator --create-namespace
 ```
 
 Pushes to `main` publish versioned and `latest` multi-architecture images,
