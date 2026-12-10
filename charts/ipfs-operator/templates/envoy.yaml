@@ -19,7 +19,7 @@ spec:
         mode: Terminate
         certificateRefs:
           - kind: Secret
-            name: bootstrap.zenith.network-cert
+            name: bootstrap.4amlunch.net-cert
 ---
 apiVersion: v1
 kind: ServiceAccount

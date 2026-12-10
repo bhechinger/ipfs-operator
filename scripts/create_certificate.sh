@@ -2,8 +2,8 @@
 
 NAMESPACE="${NAMESPACE:-ipfs-operator}"
 O="Gevulot Oy"
-CN="bootstrap.zenith.network"
-CA="zenith.network"
+CN="bootstrap.4amlunch.net"
+CA="4amlunch.net"
 
 # Create root certificate
 if [ ! -f ${CA}.key ]; then
