@@ -11,6 +11,13 @@ metadata:
   name: eg
 spec:
   gatewayClassName: eg
+  {{- with .Values.gateway.envoyProxyRef }}
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: {{ . | quote }}
+  {{- end }}
   listeners:
     - name: https
       protocol: HTTPS

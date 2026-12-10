@@ -137,3 +137,145 @@ IPFS_OPERATOR_WEB_USERNAME=your-user ./scripts/create_credentials.sh
 
 ./scripts/create_swarm_key.sh
 kubectl apply -f bootstrap.yaml
+
+## Local Envoy/web access with KIND
+
+This is an alternative to the real-cluster setup above. Stock KIND has no
+LoadBalancer implementation, so expose Envoy through a fixed NodePort instead:
+
+```text
+127.0.0.1:8443 -> KIND node:30443 -> Envoy Service:443 -> bootstrap-web:8080
+```
+
+This covers the operator's web endpoint only. The operator still creates
+per-node IPFS LoadBalancer Services and waits for external IPs. Do not follow
+the bootstrap-cluster steps on stock KIND expecting working IPFS workloads;
+those need a separate LoadBalancer implementation or further operator changes.
+
+### Create the cluster and install Envoy Gateway
+
+Install KIND, kubectl, Helm, OpenSSL, and `htpasswd` (Apache HTTP utilities), and
+start a Docker or Podman runtime. Nix image builds remain daemon-free; KIND
+itself requires a container runtime. Run these commands from the repository root:
+
+```sh
+kind create cluster --name ipfs-operator --config deploy/kind/cluster.yaml
+kubectl config current-context # Must show kind-ipfs-operator.
+kubectl create namespace ipfs-operator
+kubectl create namespace ipfs
+
+helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm \
+  --version v1.6.3 \
+  --namespace envoy-gateway-system --create-namespace \
+  --wait --timeout 5m
+```
+
+For Podman, run `export KIND_EXPERIMENTAL_PROVIDER=podman` before the KIND
+commands so cluster creation and image loading use the same provider. Port
+mappings are set when the cluster is created; they cannot be added to an
+existing KIND node. Use this new cluster rather than deleting an existing
+development cluster. Host port 8443 must be free; the mapping binds only to
+localhost.
+
+### Configure the local Gateway
+
+Create the same TLS and basic-auth Secrets used by the real-cluster setup.
+The credentials helper prompts for the password and creates the `{SHA}`
+htpasswd format required by Envoy's basic-auth filter:
+
+```sh
+NAMESPACE=ipfs-operator ./scripts/create_certificate.sh
+export IPFS_OPERATOR_WEB_USERNAME=local-user
+NAMESPACE=ipfs-operator ./scripts/create_credentials.sh
+
+kubectl apply -n ipfs-operator -f deploy/kind/envoyproxy.yaml
+```
+
+The alternate `EnvoyProxy` uses `NodePort` and patches Service port 443 to
+NodePort 30443. The NodePort must equal the KIND mapping's `containerPort`.
+`externalTrafficPolicy: Cluster` lets the mapped node forward to an Envoy Pod
+on any node. Envoy Gateway manages the Service, so configure it through
+`EnvoyProxy` rather than editing the generated Service directly.
+
+Build the local chart and native images, then load the images into KIND. This
+uses the current checkout without needing to publish a release or build the
+other CPU architecture. Skopeo creates image archives without a Docker daemon.
+
+If `kind load` reports `no unpack platforms defined` with
+`--snapshotter=native` (seen with KIND 0.31/containerd 2.2), replace the
+`kind load image-archive` line in the loop below with this local-import command:
+
+```sh
+"${KIND_EXPERIMENTAL_PROVIDER:-docker}" exec --privileged -i ipfs-operator-control-plane \
+  ctr --namespace=k8s.io images import --local --all-platforms --digests \
+  --snapshotter=native - < "$KIND_IMAGE_DIR/$image.tar"
+```
+
+This targets only the new KIND node and bypasses containerd's transfer importer.
+
+```sh
+nix build .#helm-chart --out-link result-chart
+VERSION="$(nix eval --raw .#ipfs-operator.version)"
+KIND_IMAGE_DIR=$(mktemp -d)
+for image in ipfs-operator bootstrap-web; do
+  image_path=$(nix build --no-link --print-out-paths ".#oci-$image")
+  nix develop .#ci --command skopeo --insecure-policy copy \
+    "nix:$image_path/manifest.json" \
+    "docker-archive:$KIND_IMAGE_DIR/$image.tar:docker.io/wonko/$image:$VERSION"
+  kind load image-archive --name ipfs-operator "$KIND_IMAGE_DIR/$image.tar"
+done
+rm -rf "$KIND_IMAGE_DIR"
+
+helm upgrade --install ipfs-operator \
+  "result-chart/ipfs-operator-chart-$VERSION.tgz" \
+  --namespace ipfs-operator \
+  --set gateway.envoyProxyRef=eg-kind \
+  --wait --timeout 5m
+```
+
+Keep `--set gateway.envoyProxyRef=eg-kind` on subsequent local upgrades. The
+same image tag needs a rollout after reloading rebuilt images:
+
+```sh
+kubectl -n ipfs-operator rollout restart deployment/ipfs-operator deployment/ipfs-operator-web
+```
+
+The EnvoyProxy must be in the same namespace as the Gateway. Without this setting,
+the chart retains its existing default LoadBalancer behavior. The local setup
+keeps HTTPS port 443, hostname `bootstrap.4amlunch.net`, and basic authentication;
+no public DNS or Cloudflare change is needed.
+
+The application images need Kubernetes TLS client support. If an older image
+exits with `TlsRequired`, rebuild the images from this checkout; changing the
+Gateway configuration does not fix that startup error.
+
+### Verify local access
+
+Wait for the Gateway and proxy, then inspect the Service using its owning-Gateway
+labels rather than its generated name:
+
+```sh
+kubectl -n ipfs-operator wait gateway/eg --for=condition=Programmed --timeout=180s
+ENVOY_SELECTOR='gateway.envoyproxy.io/owning-gateway-namespace=ipfs-operator,gateway.envoyproxy.io/owning-gateway-name=eg'
+kubectl -n envoy-gateway-system wait pod -l "$ENVOY_SELECTOR" \
+  --for=condition=Ready --timeout=180s
+kubectl -n envoy-gateway-system get service -l "$ENVOY_SELECTOR" \
+  -o 'jsonpath={range .items[*]}{.spec.type}{" "}{range .spec.ports[*]}{.port}{":"}{.nodePort}{" "}{end}{"\n"}{end}'
+```
+
+The Service should report `NodePort 443:30443`. Request the health endpoint:
+
+```sh
+curl --insecure --include --noproxy bootstrap.4amlunch.net \
+  --resolve bootstrap.4amlunch.net:8443:127.0.0.1 \
+  --user "$IPFS_OPERATOR_WEB_USERNAME" \
+  https://bootstrap.4amlunch.net:8443/health
+```
+
+Enter the password created above; the expected response is HTTP 200. Omitting
+`--user` should return HTTP 401. `--resolve` supplies the route hostname and TLS
+SNI while connecting to localhost. `--insecure` is for the local test
+certificate; do not copy it into production client commands.
+
+References: [KIND NodePort mappings](https://kind.sigs.k8s.io/docs/user/configuration/#nodeport-with-port-mappings)
+and [EnvoyProxy configuration](https://gateway.envoyproxy.io/v1.6/tasks/operations/customize-envoyproxy/).

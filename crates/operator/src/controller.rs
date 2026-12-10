@@ -170,3 +170,16 @@ pub async fn run(state: State) {
         .for_each(|_| futures::future::ready(()))
         .await;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn kubernetes_client_supports_https() {
+        let mut config = kube::Config::new("https://127.0.0.1:6443".parse().unwrap());
+        // Client construction needs no host certificates or network connection.
+        config.root_cert = Some(Vec::new());
+        Client::try_from(config).expect("Kubernetes API connections require TLS support");
+    }
+}

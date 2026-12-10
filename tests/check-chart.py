@@ -60,6 +60,22 @@ crd = next(item for item in documents if item["kind"] == "CustomResourceDefiniti
 assert crd["metadata"]["name"] == "ipfsnodes.4amlunch.net"
 assert crd["spec"]["group"] == "4amlunch.net"
 
+gateway = next(item for item in documents if item["kind"] == "Gateway")
+assert "infrastructure" not in gateway["spec"]
+infrastructure = {
+    "parametersRef": {
+        "group": "gateway.envoyproxy.io",
+        "kind": "EnvoyProxy",
+        "name": "eg-kind",
+    }
+}
+kind_documents = render("--set", "gateway.envoyProxyRef=eg-kind")
+for default, local in zip(documents, kind_documents, strict=True):
+    expected = default
+    if default["kind"] == "Gateway":
+        expected = default | {"spec": default["spec"] | {"infrastructure": infrastructure}}
+    assert local == expected, default["kind"]
+
 check_deployments(
     render("--set", "nameOverride=custom,version=controller-test,images.web.tag=web-test"),
     "custom",

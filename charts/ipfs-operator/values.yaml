@@ -56,6 +56,9 @@ service:
   type: ClusterIP
   port: 80
 
+gateway:
+  envoyProxyRef: "" # Optional EnvoyProxy in the release namespace; see deploy/kind/.
+
 resources:
   limits:
     cpu: 200m

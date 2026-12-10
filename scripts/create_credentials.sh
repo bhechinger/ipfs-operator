@@ -9,6 +9,7 @@ SERVICE="ipfs-operator-web"
 CREDENTIALS_FILE=$(mktemp)
 trap 'rm -f -- "$CREDENTIALS_FILE"' EXIT
 
-htpasswd -cB "$CREDENTIALS_FILE" "$IPFS_OPERATOR_WEB_USERNAME"
+# Envoy's basic-auth filter requires the {SHA} htpasswd format.
+htpasswd -cs "$CREDENTIALS_FILE" "$IPFS_OPERATOR_WEB_USERNAME"
 kubectl -n "$NAMESPACE" create secret generic "${SERVICE}-basic-auth" \
     --from-file=".htpasswd=$CREDENTIALS_FILE"
