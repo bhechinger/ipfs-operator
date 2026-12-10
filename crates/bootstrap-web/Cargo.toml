@@ -1,7 +1,7 @@
 [package]
 name = "bootstrap-web"
 version = "0.1.0"
-authors = ["Brian Hechinger <brian@zenith.network>"]
+authors = ["Brian Hechinger <brian@4amlunch.net>"]
 edition = "2024"
 license = "Apache-2.0"
 publish = false

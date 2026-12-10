@@ -7,7 +7,7 @@ spec:
   parentRefs:
     - name: eg
   hostnames:
-    - "bootstrap.zenith.network"
+    - "bootstrap.4amlunch.net"
   rules:
     - backendRefs:
         - group: ""
