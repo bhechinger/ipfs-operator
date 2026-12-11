@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 NAMESPACE="${NAMESPACE:-ipfs-operator}"
-O="Gevulot Oy"
+O="4AM Lunch Networks"
 CN="bootstrap.4amlunch.net"
 CA="4amlunch.net"
 
