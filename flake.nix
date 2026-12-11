@@ -162,6 +162,7 @@
                 pkgs.pkg-config
                 pkgs.protobuf
                 pkgs.zstd
+                pkgs.apacheHttpd
               ];
               inputsFrom = lib.optionals pkgs.stdenv.hostPlatform.isLinux [ config.devShells.ci ];
             };

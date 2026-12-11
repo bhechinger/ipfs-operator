@@ -4,7 +4,7 @@
 
 Install Nix with flakes enabled. Image builds and registry publishing do not
 require Docker or Podman. The development shell includes the Rust toolchain,
-Skopeo, Regctl, and Helm:
+Skopeo, Regctl, Helm, and `htpasswd`:
 
 ```sh
 nix develop
@@ -154,8 +154,9 @@ those need a separate LoadBalancer implementation or further operator changes.
 
 ### Create the cluster and install Envoy Gateway
 
-Install KIND, kubectl, Helm, OpenSSL, and `htpasswd` (Apache HTTP utilities), and
-start a Docker or Podman runtime. Nix image builds remain daemon-free; KIND
+Enter `nix develop` to get Helm and `htpasswd` (Apache HTTP utilities).
+Install KIND, kubectl, and OpenSSL, and start a Docker or Podman runtime.
+Nix image builds remain daemon-free; KIND
 itself requires a container runtime. Run these commands from the repository root:
 
 ```sh
