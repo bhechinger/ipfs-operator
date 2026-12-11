@@ -69,7 +69,8 @@ then the versioned chart, when repository variable
 `wonko/ipfs-operator`, `wonko/bootstrap-web`, and `wonko/ipfs-operator-chart`.
 Before building, the workflow skips the release if the `v<version>` Git tag or
 any versioned image/chart tag already exists on Docker Hub. Lookup errors stop
-the release. It creates the Git tag after checking the published images and
+the release. The publishing job repeats this check to protect partial job
+reruns. It creates the Git tag after checking the published images and
 chart. Bump the operator Cargo version for a new release; published versions
 have no automatic increment. An interrupted release that published any versioned
 artifact also requires a new version, so retries cannot replace that artifact.
