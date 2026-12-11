@@ -28,14 +28,13 @@ tonic = "0.9"
 thiserror = "1.0.47"
 anyhow = "1.0.75"
 kube-runtime = "0.90.0"
-kube = { version = "0.90.0", default-features = false }
+kube = { version = "0.90.0", default-features = false, features = ["rustls-tls"] }
 ed25519-dalek = { version = "2.2.0", default-features = false }
 libp2p = "0.56.0"
 rand = "0.8.5"
 libp2p-identity = { version = "0.2.13", default-features = false }
 base64 = "0.22.1"
 hex = "0.4.2"
-actix-web-httpauth = "0.8.2"
 
 # dev-dependencies
 assert-json-diff = "2.0.2"

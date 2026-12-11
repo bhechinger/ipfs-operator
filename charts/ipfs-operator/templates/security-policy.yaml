@@ -1,12 +1,15 @@
+{{- if .Values.basicAuth.enabled }}
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
-  name: ipfs-operator-web
+  name: {{ include "web.fullname" . }}
+  namespace: {{ .Release.Namespace }}
 spec:
   targetRefs:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
-      name: ipfs-operator-web
+      name: {{ include "web.fullname" . }}
   basicAuth:
     users:
-      name: "ipfs-operator-web-basic-auth"
+      name: ipfs-operator-web-basic-auth
+{{- end }}

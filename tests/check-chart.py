@@ -25,7 +25,8 @@ def render(*overrides):
         ["helm", "template", "test", archive, "--namespace", "ipfs-operator", *overrides],
         text=True,
     )
-    return [document for document in yaml.safe_load_all(output) if document]
+    documents = [document for document in yaml.safe_load_all(output) if document]
+    return documents
 
 
 def check_deployments(documents, name, controller_tag, web_tag):
@@ -33,6 +34,16 @@ def check_deployments(documents, name, controller_tag, web_tag):
         item["metadata"]["name"]: item for item in documents if item["kind"] == "Deployment"
     }
     assert set(deployments) == {name, f"{name}-web"}
+    policy = next(item for item in documents if item["kind"] == "SecurityPolicy")
+    assert policy["metadata"] == {"name": f"{name}-web", "namespace": "ipfs-operator"}
+    assert policy["spec"] == {
+        "targetRefs": [{
+            "group": "gateway.networking.k8s.io",
+            "kind": "HTTPRoute",
+            "name": f"{name}-web",
+        }],
+        "basicAuth": {"users": {"name": "ipfs-operator-web-basic-auth"}},
+    }
     for suffix, repository, tag in [
         ("", "ipfs-operator", controller_tag),
         ("-web", "bootstrap-web", web_tag),
@@ -50,15 +61,32 @@ def check_deployments(documents, name, controller_tag, web_tag):
 
 documents = render()
 check_deployments(documents, "ipfs-operator", version, version)
+public_documents = render("--set", "basicAuth.enabled=false")
+assert public_documents == [item for item in documents if item["kind"] != "SecurityPolicy"]
 resources = {(item["kind"], item["metadata"]["name"]) for item in documents}
 for kind in ["Service", "ServiceAccount", "ClusterRole", "ClusterRoleBinding"]:
     for name in ["ipfs-operator", "ipfs-operator-web"]:
         assert (kind, name) in resources, (kind, name)
 assert ("HTTPRoute", "ipfs-operator-web") in resources
-assert ("SecurityPolicy", "ipfs-operator-web") in resources
 crd = next(item for item in documents if item["kind"] == "CustomResourceDefinition")
 assert crd["metadata"]["name"] == "ipfsnodes.4amlunch.net"
 assert crd["spec"]["group"] == "4amlunch.net"
+
+gateway = next(item for item in documents if item["kind"] == "Gateway")
+assert "infrastructure" not in gateway["spec"]
+infrastructure = {
+    "parametersRef": {
+        "group": "gateway.envoyproxy.io",
+        "kind": "EnvoyProxy",
+        "name": "eg-kind",
+    }
+}
+kind_documents = render("--set", "gateway.envoyProxyRef=eg-kind")
+for default, local in zip(documents, kind_documents, strict=True):
+    expected = default
+    if default["kind"] == "Gateway":
+        expected = default | {"spec": default["spec"] | {"infrastructure": infrastructure}}
+    assert local == expected, default["kind"]
 
 check_deployments(
     render("--set", "nameOverride=custom,version=controller-test,images.web.tag=web-test"),
