@@ -67,10 +67,15 @@ then the versioned chart, when repository variable
 `DOCKERHUB_RELEASE_ENABLED=true`. Configure repository secrets
 `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`; the token needs push access to
 `wonko/ipfs-operator`, `wonko/bootstrap-web`, and `wonko/ipfs-operator-chart`.
-The workflow creates the `v<version>` Git tag after checking the published
-images and chart. Bump the operator Cargo version for a new release; published
-versions have no automatic increment. Interrupted releases may leave temporary
-architecture tags, and retrying an existing version can replace its artifacts.
+Before building, the workflow skips the release if the `v<version>` Git tag or
+any versioned image/chart tag already exists on Docker Hub. Lookup errors stop
+the release. It creates the Git tag after checking the published images and
+chart. Bump the operator Cargo version for a new release; published versions
+have no automatic increment. An interrupted release that published any versioned
+artifact also requires a new version, so retries cannot replace that artifact.
+Temporary architecture tags may remain after interrupted runs. This guard
+applies to the automated release; the manual publishing commands above are not
+guarded.
 
 PRs build and check both architectures and the chart without registry access.
 Run the local checks with:

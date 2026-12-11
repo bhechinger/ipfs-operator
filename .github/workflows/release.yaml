@@ -16,9 +16,21 @@ env:
   COMMIT_SHA: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
 jobs:
-  release:
+  check-release:
     # Unset by default; enable after Docker Hub credentials and repositories are configured.
     if: vars.DOCKERHUB_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check whether the version is already published
+        id: version
+        run: python3 scripts/check-release.py
+
+  release:
+    needs: check-release
+    if: needs.check-release.outputs.publish == 'true'
     strategy:
       fail-fast: false
       matrix:
