@@ -59,6 +59,9 @@ service:
 gateway:
   envoyProxyRef: "" # Optional EnvoyProxy in the release namespace; see deploy/kind/.
 
+basicAuth:
+  enabled: true # Requires the ipfs-operator-web-basic-auth Secret; see scripts/create_credentials.sh.
+
 resources:
   limits:
     cpu: 200m

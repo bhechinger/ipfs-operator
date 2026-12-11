@@ -26,7 +26,6 @@ def render(*overrides):
         text=True,
     )
     documents = [document for document in yaml.safe_load_all(output) if document]
-    assert not any(item["kind"] == "SecurityPolicy" for item in documents), "Web access must be public"
     return documents
 
 
@@ -35,6 +34,16 @@ def check_deployments(documents, name, controller_tag, web_tag):
         item["metadata"]["name"]: item for item in documents if item["kind"] == "Deployment"
     }
     assert set(deployments) == {name, f"{name}-web"}
+    policy = next(item for item in documents if item["kind"] == "SecurityPolicy")
+    assert policy["metadata"] == {"name": f"{name}-web", "namespace": "ipfs-operator"}
+    assert policy["spec"] == {
+        "targetRefs": [{
+            "group": "gateway.networking.k8s.io",
+            "kind": "HTTPRoute",
+            "name": f"{name}-web",
+        }],
+        "basicAuth": {"users": {"name": "ipfs-operator-web-basic-auth"}},
+    }
     for suffix, repository, tag in [
         ("", "ipfs-operator", controller_tag),
         ("-web", "bootstrap-web", web_tag),
@@ -52,6 +61,8 @@ def check_deployments(documents, name, controller_tag, web_tag):
 
 documents = render()
 check_deployments(documents, "ipfs-operator", version, version)
+public_documents = render("--set", "basicAuth.enabled=false")
+assert public_documents == [item for item in documents if item["kind"] != "SecurityPolicy"]
 resources = {(item["kind"], item["metadata"]["name"]) for item in documents}
 for kind in ["Service", "ServiceAccount", "ClusterRole", "ClusterRoleBinding"]:
     for name in ["ipfs-operator", "ipfs-operator-web"]:

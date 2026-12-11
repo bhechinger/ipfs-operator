@@ -156,6 +156,7 @@
               packages = [
                 pkgs.nil
                 pkgs.nixd
+                pkgs.apacheHttpd
                 pkgs.libiconv
                 pkgs.cargo
                 pkgs.rustc

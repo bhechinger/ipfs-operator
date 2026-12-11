@@ -4,7 +4,7 @@
 
 Install Nix with flakes enabled. Image builds and registry publishing do not
 require Docker or Podman. The development shell includes the Rust toolchain,
-Skopeo, Regctl, and Helm:
+Skopeo, Regctl, Helm, and `htpasswd`:
 
 ```sh
 nix develop
@@ -87,9 +87,13 @@ The operator chart, its shared ConfigMaps, Gateway, and secrets live in
 `ipfs-operator`. Managed IPFS workloads live in `ipfs`; the separate Envoy
 Gateway controller lives in `envoy-gateway-system`.
 
-The web endpoints are public over HTTPS and do not require a username or
-password. Upgrading an existing Helm release removes the previous basic-auth
-SecurityPolicy; the old credentials Secret is no longer used.
+The web endpoints use HTTP basic authentication over HTTPS by default. Create
+the `ipfs-operator-web-basic-auth` Secret in the chart's namespace with
+`scripts/create_credentials.sh` before installing or upgrading. Existing
+credentials Secrets can be reused. To allow public access, pass
+`--set basicAuth.enabled=false` to Helm; this omits (or removes on upgrade) the
+Envoy SecurityPolicy, and no credentials Secret is needed. This setting covers
+all web routes, including `/health` and `/swarm_key`.
 
 The setup scripts default to `ipfs-operator`. If you install the chart in another
 namespace, set `NAMESPACE` to that namespace when running them. The controller
@@ -131,6 +135,12 @@ kubectl -n ipfs-operator get gateway/eg -o jsonpath='{.status.addresses[0].value
 ./scripts/create_certificate.sh
 ```
 
+4. Create credentials (skip when `basicAuth.enabled=false`)
+
+```sh
+IPFS_OPERATOR_WEB_USERNAME=your-user ./scripts/create_credentials.sh
+```
+
 # Bootstrap cluster
 
 ./scripts/create_swarm_key.sh
@@ -152,7 +162,7 @@ those need a separate LoadBalancer implementation or further operator changes.
 
 ### Create the cluster and install Envoy Gateway
 
-Enter `nix develop` to get Helm.
+Enter `nix develop` to get Helm and `htpasswd` (Apache HTTP utilities).
 Install KIND, kubectl, and OpenSSL, and start a Docker or Podman runtime.
 Nix image builds remain daemon-free; KIND
 itself requires a container runtime. Run these commands from the repository root:
@@ -178,11 +188,15 @@ localhost.
 
 ### Configure the local Gateway
 
-Create the same TLS Secret used by the real-cluster setup. The web endpoint is
-public; no credentials Secret is needed:
+Create the same TLS and basic-auth Secrets used by the real-cluster setup.
+The credentials helper prompts for the password and creates the `{SHA}`
+htpasswd format required by Envoy's basic-auth filter:
 
 ```sh
 NAMESPACE=ipfs-operator ./scripts/create_certificate.sh
+export IPFS_OPERATOR_WEB_USERNAME=local-user
+NAMESPACE=ipfs-operator ./scripts/create_credentials.sh
+
 kubectl apply -n ipfs-operator -f deploy/kind/envoyproxy.yaml
 ```
 
@@ -240,7 +254,7 @@ kubectl -n ipfs-operator rollout restart deployment/ipfs-operator deployment/ipf
 
 The EnvoyProxy must be in the same namespace as the Gateway. Without this setting,
 the chart retains its existing default LoadBalancer behavior. The local setup
-keeps HTTPS port 443 and hostname `bootstrap.4amlunch.net` with public access;
+keeps HTTPS port 443, hostname `bootstrap.4amlunch.net`, and basic authentication;
 no public DNS or Cloudflare change is needed.
 
 The application images need Kubernetes TLS client support. If an older image
@@ -266,10 +280,14 @@ The Service should report `NodePort 443:30443`. Request the health endpoint:
 ```sh
 curl --insecure --include --noproxy bootstrap.4amlunch.net \
   --resolve bootstrap.4amlunch.net:8443:127.0.0.1 \
+  --user "$IPFS_OPERATOR_WEB_USERNAME" \
   https://bootstrap.4amlunch.net:8443/health
 ```
 
-The expected response is HTTP 200 without credentials.
+Enter the password created above; the expected response is HTTP 200. Omitting
+`--user` should return HTTP 401. For public access, skip the credentials helper,
+add `--set basicAuth.enabled=false` to the Helm install command, and omit
+`--user`; the expected response is then HTTP 200 without credentials.
 `--resolve` supplies the route hostname and TLS
 SNI while connecting to localhost. `--insecure` is for the local test
 certificate; do not copy it into production client commands.
