@@ -25,7 +25,9 @@ def render(*overrides):
         ["helm", "template", "test", archive, "--namespace", "ipfs-operator", *overrides],
         text=True,
     )
-    return [document for document in yaml.safe_load_all(output) if document]
+    documents = [document for document in yaml.safe_load_all(output) if document]
+    assert not any(item["kind"] == "SecurityPolicy" for item in documents), "Web access must be public"
+    return documents
 
 
 def check_deployments(documents, name, controller_tag, web_tag):
@@ -55,7 +57,6 @@ for kind in ["Service", "ServiceAccount", "ClusterRole", "ClusterRoleBinding"]:
     for name in ["ipfs-operator", "ipfs-operator-web"]:
         assert (kind, name) in resources, (kind, name)
 assert ("HTTPRoute", "ipfs-operator-web") in resources
-assert ("SecurityPolicy", "ipfs-operator-web") in resources
 crd = next(item for item in documents if item["kind"] == "CustomResourceDefinition")
 assert crd["metadata"]["name"] == "ipfsnodes.4amlunch.net"
 assert crd["spec"]["group"] == "4amlunch.net"
