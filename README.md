@@ -202,37 +202,40 @@ Build the local chart and native images, then load the images into KIND. This
 uses the current checkout without needing to publish a release or build the
 other CPU architecture. Skopeo creates image archives without a Docker daemon.
 
-If `kind load` reports `no unpack platforms defined` with
-`--snapshotter=native` (seen with KIND 0.31/containerd 2.2), replace the
-`kind load image-archive` line in the loop below with this local-import command:
+In the tested KIND 0.31/containerd 2.2 setup with the `native` snapshotter,
+`kind load image-archive` fails with
+`no unpack platforms defined`. The loop below uses `ctr images import --local`
+with `--snapshotter=native`, which bypasses the failing transfer importer and
+targets only the new KIND node. The subshell stops on errors before installing
+the chart and cleans up the temporary archives.
 
 ```sh
-"${KIND_EXPERIMENTAL_PROVIDER:-docker}" exec --privileged -i ipfs-operator-control-plane \
-  ctr --namespace=k8s.io images import --local --all-platforms --digests \
-  --snapshotter=native - < "$KIND_IMAGE_DIR/$image.tar"
-```
-
-This targets only the new KIND node and bypasses containerd's transfer importer.
-
-```sh
+(
+set -eu
 nix build .#helm-chart --out-link result-chart
 VERSION="$(nix eval --raw .#ipfs-operator.version)"
 KIND_IMAGE_DIR=$(mktemp -d)
+trap 'rm -rf "$KIND_IMAGE_DIR"' EXIT
 for image in ipfs-operator bootstrap-web; do
   image_path=$(nix build --no-link --print-out-paths ".#oci-$image")
   nix develop .#ci --command skopeo --insecure-policy copy \
     "nix:$image_path/manifest.json" \
     "docker-archive:$KIND_IMAGE_DIR/$image.tar:docker.io/wonko/$image:$VERSION"
-  kind load image-archive --name ipfs-operator "$KIND_IMAGE_DIR/$image.tar"
+  "${KIND_EXPERIMENTAL_PROVIDER:-docker}" exec --privileged -i ipfs-operator-control-plane \
+    ctr --namespace=k8s.io images import --local --all-platforms --digests \
+    --snapshotter=native - < "$KIND_IMAGE_DIR/$image.tar"
 done
-rm -rf "$KIND_IMAGE_DIR"
 
 helm upgrade --install ipfs-operator \
   "result-chart/ipfs-operator-chart-$VERSION.tgz" \
   --namespace ipfs-operator \
   --set gateway.envoyProxyRef=eg-kind \
   --wait --timeout 5m
+)
 ```
+
+For nodes using another snapshotter, replace the `exec` command in the loop with
+`kind load image-archive --name ipfs-operator "$KIND_IMAGE_DIR/$image.tar"`.
 
 Keep `--set gateway.envoyProxyRef=eg-kind` on subsequent local upgrades. The
 same image tag needs a rollout after reloading rebuilt images:
