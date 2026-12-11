@@ -16,9 +16,21 @@ env:
   COMMIT_SHA: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
 jobs:
-  release:
+  check-release:
     # Unset by default; enable after Docker Hub credentials and repositories are configured.
     if: vars.DOCKERHUB_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check whether the version is already published
+        id: version
+        run: python3 scripts/check-release.py
+
+  release:
+    needs: check-release
+    if: needs.check-release.outputs.publish == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -69,13 +81,19 @@ jobs:
             "REGISTRY_AUTH_FILE=$RUNNER_TEMP/registry-auth.json" \
             "REGCTL_CONFIG=$RUNNER_TEMP/regctl.json" \
             "HELM_REGISTRY_CONFIG=$RUNNER_TEMP/helm-registry.json" >> "$GITHUB_ENV"
+      - name: Recheck the version before publishing
+        id: version
+        run: python3 scripts/check-release.py
       - uses: cachix/install-nix-action@v32
+        if: steps.version.outputs.publish == 'true'
       - name: Build chart and get release version
+        if: steps.version.outputs.publish == 'true'
         id: app_version
         run: |
           nix build --print-build-logs .#helm-chart --out-link chart-result
           echo "VERSION=$(nix eval --raw .#ipfs-operator.version)" >> "$GITHUB_OUTPUT"
       - name: Login to Docker Hub
+        if: steps.version.outputs.publish == 'true'
         shell: nix develop .#ci --command bash -euo pipefail {0}
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -85,10 +103,12 @@ jobs:
           printf '%s' "$DOCKERHUB_TOKEN" | regctl registry login docker.io --user "$DOCKERHUB_USERNAME" --pass-stdin
           printf '%s' "$DOCKERHUB_TOKEN" | helm registry login registry-1.docker.io --username "$DOCKERHUB_USERNAME" --password-stdin
       - name: Publish multi-architecture images
+        if: steps.version.outputs.publish == 'true'
         run: |
           nix run .#oci-merge-ipfs-operator
           nix run .#oci-merge-bootstrap-web
       - name: Verify image manifests
+        if: steps.version.outputs.publish == 'true'
         shell: nix develop .#ci --command bash -euo pipefail {0}
         env:
           VERSION: ${{ steps.app_version.outputs.VERSION }}
@@ -100,6 +120,7 @@ jobs:
             cmp manifest.json latest.json
           done
       - name: Publish and verify Helm chart
+        if: steps.version.outputs.publish == 'true'
         shell: nix develop .#ci --command bash -euo pipefail {0}
         env:
           VERSION: ${{ steps.app_version.outputs.VERSION }}
@@ -109,6 +130,7 @@ jobs:
           helm pull oci://registry-1.docker.io/wonko/ipfs-operator-chart --version "$VERSION" --destination "$RUNNER_TEMP/chart-pull"
           python tests/check-chart.py "$RUNNER_TEMP/chart-pull/ipfs-operator-chart-$VERSION.tgz" "$VERSION"
       - name: Create tag
+        if: steps.version.outputs.publish == 'true'
         uses: actions/github-script@v7
         env:
           VERSION: ${{ steps.app_version.outputs.VERSION }}
