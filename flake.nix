@@ -153,6 +153,7 @@
 
           devShells = {
             default = pkgs.mkShell {
+              RUST_SRC_PATH = "${pkgs.rustPlatform.rustLibSrc}";
               packages = [
                 pkgs.nil
                 pkgs.nixd
@@ -160,6 +161,7 @@
                 pkgs.libiconv
                 pkgs.cargo
                 pkgs.rustc
+                pkgs.rust-analyzer
                 pkgs.pkg-config
                 pkgs.protobuf
                 pkgs.zstd
