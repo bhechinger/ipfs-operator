@@ -1,6 +1,6 @@
 [package]
 name = "ipfs-operator"
-version = "0.5.2"
+version = "0.5.3"
 authors = ["Brian Hechinger <brian@4amlunch.net>"]
 edition = "2024"
 default-run = "controller"
@@ -53,6 +53,7 @@ rand.workspace = true
 libp2p-identity = { workspace = true, features = ["ed25519", "rand"] }
 base64.workspace = true
 hex.workspace = true
+kube-coordinate.workspace = true
 
 [dev-dependencies]
 assert-json-diff.workspace = true

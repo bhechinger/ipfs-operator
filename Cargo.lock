@@ -1603,7 +1603,7 @@ dependencies = [
 
 [[package]]
 name = "ipfs-operator"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "actix-web",
  "anyhow",
@@ -1617,6 +1617,7 @@ dependencies = [
  "hyper 1.11.1",
  "k8s-openapi",
  "kube",
+ "kube-coordinate",
  "kube-runtime",
  "libp2p",
  "libp2p-identity",
@@ -1812,6 +1813,22 @@ dependencies = [
  "tokio-util",
  "tower",
  "tower-http",
+ "tracing",
+]
+
+[[package]]
+name = "kube-coordinate"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bcac19e4b24251e2043ebecc3b8585f2e3f59d58436e2a6bb9b13fac8feae309"
+dependencies = [
+ "chrono",
+ "futures",
+ "k8s-openapi",
+ "kube",
+ "rand 0.8.8",
+ "thiserror 1.0.69",
+ "tokio",
  "tracing",
 ]
 
