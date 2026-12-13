@@ -15,6 +15,7 @@ use kube::{
 use operator_common::{Error, Result, labels, selector_labels};
 use serde::Serialize;
 use std::sync::Arc;
+use tokio::sync::watch;
 use tokio::{sync::RwLock, time::Duration};
 use tracing::*;
 
@@ -153,22 +154,39 @@ impl State {
 }
 
 /// Initialize the controller and shared state (given the crd is installed)
-pub async fn run(state: State) {
-    let client = Client::try_default()
-        .await
-        .expect("failed to create kube Client");
-    let ipfsnode = Api::<IpfsNode>::all(client.clone());
-    if let Err(e) = ipfsnode.list(&ListParams::default().limit(1)).await {
-        error!("CRD is not queryable; {e:?}. Is the CRD installed?");
-        info!("Installation: cargo run --bin crdgen | kubectl apply -f -");
-        std::process::exit(1);
-    }
+pub async fn run(state: State, shutdown_rx: watch::Receiver<bool>) -> anyhow::Result<()> {
+    let startup = async {
+        let client = Client::try_default().await?;
+        let ipfsnode = Api::<IpfsNode>::all(client.clone());
+
+        if let Err(error) = ipfsnode.list(&ListParams::default().limit(1)).await {
+            error!("CRD is not queryable; {error:?}. Is the CRD installed?");
+            info!("Installation: cargo run --bin crdgen | kubectl apply -f -");
+            return Err(error.into());
+        }
+
+        Ok::<_, anyhow::Error>((client, ipfsnode))
+    };
+
+    let (client, ipfsnode) = tokio::select! {
+        biased;
+        _ = shutdown_requested(shutdown_rx.clone()) => return Ok(()),
+        result = startup => result?,
+    };
+
     Controller::new(ipfsnode, Config::default().any_semantic())
-        .shutdown_on_signal()
+        .graceful_shutdown_on(shutdown_requested(shutdown_rx))
         .run(reconcile, error_policy, state.to_context(client))
-        .filter_map(|x| async move { Result::ok(x) })
+        .filter_map(|result| async move { result.ok() })
         .for_each(|_| futures::future::ready(()))
         .await;
+
+    Ok(())
+}
+
+pub async fn shutdown_requested(mut shutdown: watch::Receiver<bool>) {
+    // Sender disappearing also ends the wait.
+    let _ = shutdown.wait_for(|requested| *requested).await;
 }
 
 #[cfg(test)]
