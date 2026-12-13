@@ -1,6 +1,6 @@
 [package]
 name = "ipfs-operator"
-version = "0.5.2"
+version = "0.5.3"
 authors = ["Brian Hechinger <brian@4amlunch.net>"]
 edition = "2024"
 default-run = "controller"
