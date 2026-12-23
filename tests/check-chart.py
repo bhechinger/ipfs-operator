@@ -29,7 +29,7 @@ def render(*overrides):
     return documents
 
 
-def check_deployments(documents, name, controller_tag, web_tag):
+def check_deployments(documents, name, controller_tag, web_tag, replicas=2):
     deployments = {
         item["metadata"]["name"]: item for item in documents if item["kind"] == "Deployment"
     }
@@ -49,6 +49,7 @@ def check_deployments(documents, name, controller_tag, web_tag):
         ("-web", "bootstrap-web", web_tag),
     ]:
         deployment = deployments[name + suffix]
+        assert deployment["spec"]["replicas"] == replicas
         selector = {"app": name + suffix}
         assert deployment["spec"]["selector"]["matchLabels"] == selector
         pod = deployment["spec"]["template"]
@@ -57,10 +58,19 @@ def check_deployments(documents, name, controller_tag, web_tag):
         container = pod["spec"]["containers"][0]
         assert container["name"] == "ipfs-operator"
         assert container["image"] == f"docker.io/wonko/{repository}:{tag}"
+        assert container["readinessProbe"]["httpGet"]["path"] == ("/health" if suffix else "/")
 
 
 documents = render()
 check_deployments(documents, "ipfs-operator", version, version)
+for replicas in [0, 3]:
+    check_deployments(
+        render("--set", f"replicaCount={replicas}"),
+        "ipfs-operator",
+        version,
+        version,
+        replicas,
+    )
 public_documents = render("--set", "basicAuth.enabled=false")
 assert public_documents == [item for item in documents if item["kind"] != "SecurityPolicy"]
 resources = {(item["kind"], item["metadata"]["name"]) for item in documents}

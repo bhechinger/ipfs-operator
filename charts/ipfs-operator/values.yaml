@@ -1,3 +1,5 @@
+replicaCount: 2 # Applies to both the controller and bootstrap web deployments.
+
 images:
   controller:
     repository: docker.io/wonko/ipfs-operator

@@ -7,7 +7,7 @@ metadata:
   labels:
     {{- include "controller.labels" . | nindent 4 }}
 spec:
-  replicas: 1
+  replicas: {{ .Values.replicaCount }}
   selector:
     matchLabels:
       {{- include "controller.selectorLabels" . | nindent 6 }}
@@ -52,7 +52,8 @@ spec:
         {{- end }}
         readinessProbe:
           httpGet:
-            path: /health
+            # Standbys must be ready even when /health reports "not leader".
+            path: /
             port: http
           initialDelaySeconds: 5
           periodSeconds: 5
