@@ -62,6 +62,11 @@ helm upgrade --install ipfs-operator \
   --version 0.5.3 --namespace ipfs-operator --create-namespace
 ```
 
+Both the controller and bootstrap web deployments default to two replicas.
+Set `replicaCount` in your values file or pass `--set replicaCount=3` to change
+both counts. Controller readiness uses `/` so standby replicas are ready;
+`/health` reports leadership status.
+
 Pushes to `main` publish versioned and `latest` multi-architecture images,
 then the versioned chart, when repository variable
 `DOCKERHUB_RELEASE_ENABLED=true`. Configure repository secrets
